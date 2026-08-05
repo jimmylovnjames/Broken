@@ -67,6 +67,10 @@ What you should see, and why each thing is worth watching:
 
 The sample folder is self-contained and safe to delete. Re-running the command recreates it.
 
+### Play on your phone (no Unity required)
+
+A browser demo lives in [`demo/`](demo/). From that folder run `npm start`, open the shown URL on your phone (same Wi‑Fi), and use the touch controls. See [`demo/README.md`](demo/README.md).
+
 ### Manual setup
 
 If you'd rather wire it yourself, create the assets via `Assets → Create → MetaLoop → …` (profile
