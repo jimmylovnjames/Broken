@@ -58,7 +58,26 @@ Worse, the naive fix — scale down when hot, scale up when cool — produces a 
 | Governor runs on **unscaled** time | A device does not cool down because the player opened the pause menu. |
 | Graceful degradation | `AndroidPowerThermalProvider` is inert below API 29 and off-device; `FrameTimeThermalProvider` covers everything else and catches non-thermal regressions too. |
 
-**Not covered:** the tuning constants are informed defaults, not measured ones. Retune
+**Measured** (`SawtoothScenario_ConvergesInsteadOfOscillatingForever`, 30 simulated minutes against
+a device that sustains Balanced but not High):
+
+| | Oscillation cycle | Transitions in 30 min |
+|---|---|---|
+| Bare dwell, no backoff | 22 s (20 s upgrade + 2 s downgrade) | ~163 |
+| Shipped tuning, backoff capped at 4× | converges to **82 s** | **46** |
+
+So regret backoff cuts the oscillation rate **3.7×** — it does not eliminate it. Because the
+backoff multiplier is capped at 4×, the governor settles into a slow cycle rather than stopping.
+A tier change every ~80 s is far better than every 22 s, but it is still a change the player may
+perceive.
+
+**Not covered, and the obvious next improvement:** the backoff is global, not per-tier. A governor
+that remembered *which* tier it regretted — refusing that specific tier for a long cooldown after
+N regrets, instead of merely waiting longer before retrying it — would converge to the sustainable
+tier and stop. That is a contained change to `PerformanceDirector.RegisterRegretIfRecentUpgrade`
+plus a per-tier strike array, and the existing test would measure the improvement directly.
+
+Also not covered: the tuning constants are informed defaults, not measured ones. Retune
 `PerformanceProfileTable` per device class during certification — that is why they live in an asset
 and not in code. Profile the **sustained** frame budget after 20 minutes of play, never the first
 minute.

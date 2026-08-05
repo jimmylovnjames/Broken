@@ -1,0 +1,30 @@
+{
+    "name": "MetaLoop.Tests.EditMode",
+    "rootNamespace": "MetaLoop.Tests",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core",
+        "MetaLoop.World",
+        "MetaLoop.Performance",
+        "MetaLoop.Rendering",
+        "MetaLoop.Gameplay",
+        "MetaLoop.Composition",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

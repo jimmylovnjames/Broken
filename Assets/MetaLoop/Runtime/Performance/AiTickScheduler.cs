@@ -41,6 +41,7 @@ namespace MetaLoop.Performance
 
         private int _targetHz = 5;
         private int _maxAgentsPerFrame = 12;
+        private int _targetFrameRate = 30;
         private int _bucketCount = 1;
         private int _frameCounter;
         private float _clock;
@@ -64,6 +65,13 @@ namespace MetaLoop.Performance
         {
             _targetHz = Mathf.Max(1, profile.AiTickHz);
             _maxAgentsPerFrame = Mathf.Max(1, profile.MaxAgentsPerFrame);
+
+            // Take the frame rate from the profile we were just handed. Reading it back off the
+            // director instead means the bucket count is computed from a different profile than the
+            // one being applied — and is silently wrong (a hardcoded 30) whenever no director is
+            // registered at all.
+            _targetFrameRate = Mathf.Max(15, profile.TargetFrameRate > 0 ? profile.TargetFrameRate : 30);
+
             RecomputeBuckets();
         }
 
@@ -160,12 +168,8 @@ namespace MetaLoop.Performance
 
         private void RecomputeBuckets()
         {
-            // Buckets needed to hit the target sweep rate at the current frame rate...
-            int frameRate = 30;
-            if (_director != null) frameRate = _director.CurrentProfile.TargetFrameRate;
-            frameRate = Mathf.Max(15, frameRate);
-
-            int desired = Mathf.Clamp(Mathf.CeilToInt(frameRate / (float)_targetHz), 1, MaxBuckets);
+            // Buckets needed to hit the target sweep rate at the profile's frame rate...
+            int desired = Mathf.Clamp(Mathf.CeilToInt(_targetFrameRate / (float)_targetHz), 1, MaxBuckets);
 
             // ...raised if that would put more than the per-frame cap in a single bucket.
             if (_liveCount > 0)

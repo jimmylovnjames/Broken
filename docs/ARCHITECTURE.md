@@ -254,7 +254,44 @@ UnityEngine API surface it uses. **Six configurations, all clean with zero warni
 | `UNITY_ANDROID` (no 2022_2) | `FindObjectsOfType` fallback |
 | `METALOOP_UNITASK; UNITY_ANDROID; UNITY_2022_2_OR_NEWER` | UniTask aliases and custom-task async methods |
 
-What this **does** establish: the code compiles, the `#if` matrix has no broken branch, and no
-non-existent Unity API is referenced. What it does **not** establish: runtime behaviour on device.
-That requires a real project, real content and a real phone — see `docs/RISKS.md` for what to
-measure first.
+### 7.1 Edit-mode test suite — 101 tests, all passing
+
+`Assets/MetaLoop/Tests/EditMode/` covers every subsystem that is pure C# and therefore executable
+without a device:
+
+| Fixture | Tests | What it pins down |
+|---|---|---|
+| `ChunkIndexMapTests` | 10 | Probe/rehash/tombstone correctness, including a 40 000-operation differential test against `Dictionary`. A bug here loses chunks silently. |
+| `EventBusTests` + `DisposableBagTests` | 16 | Reentrant subscribe/unsubscribe during dispatch, handler ordering, fault isolation, teardown severing. |
+| `PerformanceDirectorTests` | 19 | Dwell timing, hysteresis dead zone, predictive-headroom downgrade, emergency bypass, heuristic discounting, regret backoff, and a 30-minute sawtooth simulation. |
+| `AiTickSchedulerTests` | 11 | Bucket maths, per-frame cap without starvation, per-agent delta semantics, generation-checked handles. |
+| `DeterministicLevelDirectiveSourceTests` | 14 | Determinism across instances, chunk-bound containment, archetype allow-listing, biome→density coupling, tier gating. |
+| `StringId` / `ChunkCoord` / `DirectiveBufferPool` / `XorShiftRandom` / `ServiceRegistry` | 31 | Hash stability (pinned literal), signed-coordinate packing, floor-vs-truncate, pool bucketing and caps, registry duplicate rejection and reverse-order disposal. |
+
+Two bugs were found and fixed by writing these:
+
+1. **`AiTickScheduler` ignored the frame rate in the profile it was handed**, reading it back off
+   the `PerformanceDirector` instead and silently falling back to a hardcoded 30 when no director
+   was registered. Bucket counts — and therefore every agent's tick rate — were computed from a
+   different profile than the one being applied.
+2. **`PerformanceDirector` read `Time.unscaledDeltaTime` directly**, which made the governor
+   untestable despite being explicitly designed to be testable without a device. Its time base is
+   now injectable, defaulting to `Time.unscaledDeltaTime`.
+
+Running them:
+
+- **In Unity:** Window → General → Test Runner → EditMode → Run All.
+- **Headless (no Unity):** the suite is plain NUnit over plain C#, so it also runs under
+  `dotnet test` against a stub of the UnityEngine surface. That is how it was executed here.
+
+What the verification **does** establish: the code compiles across every `#if` branch, references
+no non-existent Unity API, and the pure-logic core behaves as specified — including over simulated
+timescales no manual test would cover.
+
+What it does **not** establish: anything requiring the Unity runtime. `WorldStreamer`,
+`MobileShaderController`, `LevelConstructor` and `MetaLoopBootstrap` all need real GameObjects,
+real async frame scheduling and a real render pipeline, so they are covered by neither the type
+check nor the edit-mode suite. Nor does the headless harness exercise the `InternalsVisibleTo` that
+Unity needs for `ChunkIndexMap` — in the flat harness everything compiles into one assembly.
+Device behaviour needs a real project, real content and a real phone; see `docs/RISKS.md` for what
+to measure first.

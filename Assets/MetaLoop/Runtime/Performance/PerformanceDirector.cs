@@ -40,6 +40,7 @@ namespace MetaLoop.Performance
         private readonly PerformanceProfileTable _table;
         private readonly IThermalProvider[] _providers;
         private readonly IPerformanceScalable[] _builtInScalables;
+        private readonly Func<float> _unscaledDeltaProvider;
         private readonly List<IPerformanceScalable> _scalables = new List<IPerformanceScalable>(16);
 
         private IEventBus _events;
@@ -79,16 +80,28 @@ namespace MetaLoop.Performance
         /// Scalables the composition root knows about up front (quality settings, render scale).
         /// Registered during Initialize, because installers must not resolve services.
         /// </param>
+        /// <param name="unscaledDeltaProvider">
+        /// Source of the governor's time base. Defaults to <c>Time.unscaledDeltaTime</c>.
+        ///
+        /// This is injectable for one reason: without it the governor cannot be tested. Its whole
+        /// value is behaviour over minutes — dwell, hysteresis, regret backoff — and a test that
+        /// has to burn real wall-clock minutes to exercise that is a test nobody runs. With a
+        /// scripted clock, 30 simulated minutes take milliseconds.
+        /// </param>
         public PerformanceDirector(PerformanceProfileTable table, IThermalProvider[] providers,
             PerformanceTier startingTier = PerformanceTier.Balanced,
-            IPerformanceScalable[] builtInScalables = null)
+            IPerformanceScalable[] builtInScalables = null,
+            Func<float> unscaledDeltaProvider = null)
         {
             _table = table != null ? table : throw new ArgumentNullException(nameof(table));
             _providers = providers ?? Array.Empty<IThermalProvider>();
             _builtInScalables = builtInScalables;
+            _unscaledDeltaProvider = unscaledDeltaProvider ?? DefaultUnscaledDelta;
             _tier = startingTier;
             _profile = _table.Get(startingTier);
         }
+
+        private static float DefaultUnscaledDelta() => Time.unscaledDeltaTime;
 
         public PerformanceTier CurrentTier => _tier;
 
@@ -148,15 +161,15 @@ namespace MetaLoop.Performance
         }
 
         /// <summary>
-        /// The passed delta is ignored in favour of <c>Time.unscaledDeltaTime</c>: a device does not
-        /// cool down because the player opened the pause menu, and a governor driven by scaled time
-        /// freezes its dwell timers exactly when the phone is at its hottest.
+        /// The dispatcher's (scaled) delta is ignored in favour of the unscaled delta provider: a
+        /// device does not cool down because the player opened the pause menu, and a governor
+        /// driven by scaled time freezes its dwell timers exactly when the phone is at its hottest.
         /// </summary>
-        public void Tick(float deltaTime)
+        public void Tick(float scaledDeltaTime)
         {
             if (_disposed) return;
 
-            deltaTime = Time.unscaledDeltaTime;
+            float deltaTime = _unscaledDeltaProvider();
             if (deltaTime <= 0f) return;
 
             UpdateFrameTime(deltaTime);

@@ -73,11 +73,26 @@ in this repository. Each is isolated to a single file — see ARCHITECTURE.md §
 | ione API | `IoneLevelDirectiveSource.cs` | Align the DTOs with your deployment; configure the endpoint asset |
 | Sceelix import | `BakedWorldManifest.cs` | Write an editor importer calling `SetBakedData` |
 
+## Tests
+
+**101 edit-mode tests, all passing.** Window → General → Test Runner → EditMode → Run All.
+
+They cover every subsystem that is pure C# and therefore runnable without a device: the chunk index
+map (including a 40 000-op differential test against `Dictionary`), the event bus under reentrant
+dispatch, the thermal governor over 30 simulated minutes, the AI tick scheduler's bucket maths and
+delta semantics, and the deterministic directive generator's reproducibility and content
+allow-listing.
+
+Writing them found two real bugs — see ARCHITECTURE.md §7.1.
+
 ## Verification
 
 Type-checked with `dotnet build` (C# 9 / netstandard2.1) against a stub of the UnityEngine surface
 it uses, across **six define configurations** — Android, editor, non-Android, Unity 2023+ API paths,
 pre-2022.2 fallback, and UniTask — all clean with zero warnings.
 
-That establishes the code compiles and references no non-existent Unity API. It does not establish
-runtime behaviour on device; RISKS.md ends with what to measure first, in order.
+Together these establish that the code compiles across every `#if` branch, references no
+non-existent Unity API, and that the pure-logic core behaves as specified. They do **not** cover
+anything needing the Unity runtime — the streamer, shader controller, level constructor and
+bootstrap all require real GameObjects and a real render pipeline. RISKS.md ends with what to
+measure on device first, in order.

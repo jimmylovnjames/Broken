@@ -120,6 +120,19 @@ namespace MetaLoop.Gameplay.Level
             };
         }
 
+#if UNITY_EDITOR
+        /// <summary>
+        /// Editor / bake-pipeline / test write path, matching <c>BakedWorldManifest.SetBakedData</c>.
+        /// Never called at runtime.
+        /// </summary>
+        public void SetEntries(BiomeEntry[] entries, BiomeEntry fallback = null)
+        {
+            _entries = entries ?? Array.Empty<BiomeEntry>();
+            _fallback = fallback;
+            Build();
+        }
+#endif
+
         private static StringId[] ToIds(string[] source)
         {
             if (source == null || source.Length == 0) return Array.Empty<StringId>();
