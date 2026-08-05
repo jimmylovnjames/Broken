@@ -1,0 +1,83 @@
+# MetaLoop
+
+A production-shaped Unity 2022+ scaffold for an Android open-world FPS RPG, coupling **procedural
+world generation**, **narrative context**, and **mobile thermal governance** through a single
+dispatcher.
+
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — dependency analysis, dispatcher design, assembly
+  topology, stated assumptions, verification performed
+- **[docs/RISKS.md](docs/RISKS.md)** — top 5 technical risks with code-level mitigations
+
+---
+
+## What this is
+
+Three systems, coupled without coupling their code:
+
+1. **Procedural → narrative sync.** Sceelix biome metadata drives NPC dialogue context through
+   exactly one path, with no second tuning curve on the narrative side.
+2. **AI-driven scene construction.** A `LevelConstructor` places spawners, loot and triggers from
+   the world seed, sourced from the ione API where available and from a deterministic offline
+   generator always.
+3. **Mobile thermal governance.** A `PerformanceDirector` scales LODs, shadows, textures, render
+   scale, streaming radius and AI tick rate against real Android thermal state — *predictively*,
+   using `PowerManager.getThermalHeadroom`.
+
+The core package has **zero external package dependencies** and compiles in any Unity 2022+ project.
+
+## Layout
+
+```
+Assets/MetaLoop/Runtime/
+  Contracts/     interfaces + POD structs only, zero dependencies
+  Core/          CentralDispatcher, ServiceRegistry, EventBus, MetaLoopBehaviour
+  World/         WorldStreamer, BakedWorldManifest, ChunkIndexMap, ChunkInstancePool
+  Performance/   PerformanceDirector, thermal providers, AiTickScheduler, QualitySettingsScalable
+  Rendering/     MobileShaderController, GpuTierDetector, ShaderVariantSet
+  Gameplay/      LevelConstructor, directive sources, NarrativeContextAssembler, Baseline sink
+  Composition/   MetaLoopBootstrap + installers — the only assembly that knows concrete types
+```
+
+## Setup
+
+1. Copy `Assets/MetaLoop/` into your project. Six assembly definitions compile as-is.
+2. Create the assets (`Assets → Create → MetaLoop → …`):
+   - `Performance/Profile Table` — right-click → **Reset To Android Defaults**
+   - `Rendering/Shader Variant Set`
+   - `World/Baked World Manifest` and `World/Prefab Chunk Payload Provider`
+   - `Level/Biome Archetype Table` and `Level/Archetype Catalog`
+   - the four `Installers/*` assets, each pointing at the above
+3. Add an empty GameObject with `MetaLoopBootstrap`. Assign the installers and the streaming focus
+   (usually the player root).
+4. Press play.
+
+Chunk prefabs: save the root **active** with its top-level children **inactive** — that is what lets
+the streamer spread activation across frames.
+
+## Enabling UniTask (recommended for shipping)
+
+1. Add `UniTask` to the `references` array of each MetaLoop `.asmdef`.
+2. Add `METALOOP_UNITASK` to Scripting Define Symbols.
+
+Both backends are verified to compile. See ARCHITECTURE.md §4 for why this is a deliberate two-step
+rather than an asmdef `versionDefine`.
+
+## Integration points
+
+Three seams are declared rather than implemented, because the corresponding SDK/API is not vendored
+in this repository. Each is isolated to a single file — see ARCHITECTURE.md §5:
+
+| Seam | File | What to do |
+|---|---|---|
+| Baseline Engine | `BaselineDialogueContextSink.cs` | Implement `IBaselineContextWriter` over the real SDK |
+| ione API | `IoneLevelDirectiveSource.cs` | Align the DTOs with your deployment; configure the endpoint asset |
+| Sceelix import | `BakedWorldManifest.cs` | Write an editor importer calling `SetBakedData` |
+
+## Verification
+
+Type-checked with `dotnet build` (C# 9 / netstandard2.1) against a stub of the UnityEngine surface
+it uses, across **six define configurations** — Android, editor, non-Android, Unity 2023+ API paths,
+pre-2022.2 fallback, and UniTask — all clean with zero warnings.
+
+That establishes the code compiles and references no non-existent Unity API. It does not establish
+runtime behaviour on device; RISKS.md ends with what to measure first, in order.

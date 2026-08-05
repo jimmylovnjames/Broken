@@ -1,0 +1,17 @@
+{
+    "name": "MetaLoop.Gameplay",
+    "rootNamespace": "MetaLoop.Gameplay",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

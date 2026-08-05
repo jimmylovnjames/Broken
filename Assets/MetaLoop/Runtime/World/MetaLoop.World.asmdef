@@ -1,0 +1,17 @@
+{
+    "name": "MetaLoop.World",
+    "rootNamespace": "MetaLoop.World",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

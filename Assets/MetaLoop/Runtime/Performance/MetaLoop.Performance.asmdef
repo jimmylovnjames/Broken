@@ -1,0 +1,17 @@
+{
+    "name": "MetaLoop.Performance",
+    "rootNamespace": "MetaLoop.Performance",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,17 @@
+{
+    "name": "MetaLoop.Rendering",
+    "rootNamespace": "MetaLoop.Rendering",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
