@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MetaLoop.Contracts.Core;
 using MetaLoop.Contracts.Level;
+using MetaLoop.Contracts.Performance;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -40,7 +41,7 @@ namespace MetaLoop.Gameplay.Level
     /// come from a generative service, and a factory with no ceiling turns a bad response into an
     /// out-of-memory kill.
     /// </summary>
-    public sealed class PooledArchetypeFactory : IArchetypeFactory, IDisposable
+    public sealed class PooledArchetypeFactory : IArchetypeFactory, IMemoryTrimmable, IDisposable
     {
         private sealed class ArchetypePool
         {
@@ -151,17 +152,68 @@ namespace MetaLoop.Gameplay.Level
             pool.Idle.Push(instance);
         }
 
-        public void TrimPools()
+        public void TrimPools() => TrimPools(0);
+
+        /// <summary>Destroys idle instances beyond <paramref name="keepPerArchetype"/>.</summary>
+        public int TrimPools(int keepPerArchetype)
         {
+            int destroyed = 0;
+
             foreach (KeyValuePair<int, ArchetypePool> pair in _pools)
             {
                 Stack<GameObject> idle = pair.Value.Idle;
-                while (idle.Count > 0)
+                while (idle.Count > keepPerArchetype)
                 {
                     GameObject instance = idle.Pop();
-                    if (instance != null) Object.Destroy(instance);
+                    if (instance != null)
+                    {
+                        Object.Destroy(instance);
+                        destroyed++;
+                    }
                 }
             }
+
+            return destroyed;
+        }
+
+        // ---- IMemoryTrimmable ---------------------------------------------------------------
+
+        /// <summary>Trimmed between directive buffers and chunk hierarchies.</summary>
+        public int TrimPriority => 10;
+
+        public string TrimLabel => "archetype pools";
+
+        public int Trim(MemoryTrimLevel level)
+        {
+            // Soft halves each pool rather than emptying it: NPCs and loot respawn constantly, so
+            // emptying on the first sign of pressure guarantees a burst of Instantiate calls in the
+            // next few seconds — which is how a memory fix becomes a frame-time regression.
+            if (level == MemoryTrimLevel.Soft)
+            {
+                int destroyed = 0;
+                foreach (KeyValuePair<int, ArchetypePool> pair in _pools)
+                {
+                    destroyed += TrimSingle(pair.Value, pair.Value.Idle.Count / 2);
+                }
+                return destroyed;
+            }
+
+            return TrimPools(0);
+        }
+
+        private static int TrimSingle(ArchetypePool pool, int keep)
+        {
+            int destroyed = 0;
+            while (pool.Idle.Count > keep)
+            {
+                GameObject instance = pool.Idle.Pop();
+                if (instance != null)
+                {
+                    Object.Destroy(instance);
+                    destroyed++;
+                }
+            }
+            return destroyed;
         }
 
         public void Dispose()

@@ -36,7 +36,7 @@ namespace MetaLoop.Gameplay.Level
     ///     ambient dressing simply is not spawned. Gameplay-critical directives always are.
     ///   * A chunk unloading mid-population cancels its own work and despawns whatever landed.
     /// </summary>
-    public sealed class LevelConstructor : IMetaLoopSystem, IPerformanceScalable
+    public sealed class LevelConstructor : IMetaLoopSystem, IPerformanceScalable, IMemoryTrimmable
     {
         private const float SpawnBudgetShare = 0.5f;   // of PerformanceProfile.StreamingBudgetMs
         private const int SpawnBatchSize = 4;
@@ -54,6 +54,7 @@ namespace MetaLoop.Gameplay.Level
 
         private readonly ILevelDirectiveSource[] _sources;
         private readonly Transform _parkedRoot;
+        private readonly DirectiveBufferPool _directiveBuffers;   // optional; trimmable when supplied
         private readonly Dictionary<long, ChunkPopulation> _populations = new Dictionary<long, ChunkPopulation>(64);
         private readonly Stack<ChunkPopulation> _populationPool = new Stack<ChunkPopulation>(32);
         private readonly Stopwatch _workTimer = new Stopwatch();
@@ -64,6 +65,7 @@ namespace MetaLoop.Gameplay.Level
         private IEventBus _events;
         private IShaderVariantController _shaders;    // optional
         private IPerformanceDirector _director;       // optional
+        private IMemoryDirector _memory;              // optional
 
         private IDisposable _loadedSubscription;
         private IDisposable _unloadingSubscription;
@@ -78,7 +80,12 @@ namespace MetaLoop.Gameplay.Level
 
         /// <param name="sources">Ordered by preference. The last entry must never fail.</param>
         /// <param name="parkedRoot">Where despawned instances live between uses.</param>
-        public LevelConstructor(ILevelDirectiveSource[] sources, Transform parkedRoot)
+        /// <param name="directiveBuffers">
+        /// The buffer pool shared by the sources. Supplying it lets the memory director reclaim it;
+        /// omitting it just means those arrays are never trimmed.
+        /// </param>
+        public LevelConstructor(ILevelDirectiveSource[] sources, Transform parkedRoot,
+            DirectiveBufferPool directiveBuffers = null)
         {
             if (sources == null || sources.Length == 0)
             {
@@ -87,6 +94,7 @@ namespace MetaLoop.Gameplay.Level
 
             _sources = sources;
             _parkedRoot = parkedRoot != null ? parkedRoot : throw new ArgumentNullException(nameof(parkedRoot));
+            _directiveBuffers = directiveBuffers;
         }
 
         public void Initialize(IServiceResolver services)
@@ -105,7 +113,22 @@ namespace MetaLoop.Gameplay.Level
             _loadedSubscription = _events.Subscribe<ChunkLoadedEvent>(OnChunkLoaded);
             _unloadingSubscription = _events.Subscribe<ChunkUnloadingEvent>(OnChunkUnloading);
 
-            Application.lowMemory += OnLowMemory;
+            _memory = services.TryResolve<IMemoryDirector>();
+            if (_memory != null)
+            {
+                _memory.Register(this);
+
+                // The factory owns the pools that actually hold instances; register it too rather
+                // than proxying every trim call through here.
+                if (_factory is IMemoryTrimmable trimmableFactory) _memory.Register(trimmableFactory);
+            }
+            else
+            {
+                // No memory governor installed — keep the bare safety net rather than losing it.
+                // With one installed, the director owns Application.lowMemory so a single low-memory
+                // callback does not trigger two independent, uncoordinated trims.
+                Application.lowMemory += OnLowMemory;
+            }
         }
 
         public void ApplyProfile(in PerformanceProfile profile) => _profile = profile;
@@ -313,6 +336,22 @@ namespace MetaLoop.Gameplay.Level
             _factory.TrimPools();
         }
 
+        // ---- IMemoryTrimmable ---------------------------------------------------------------
+
+        /// <summary>
+        /// Trimmed first. These are plain managed arrays with no GameObjects behind them, so
+        /// releasing them is the one reclaim that costs nothing to undo.
+        /// </summary>
+        public int TrimPriority => 0;
+
+        public string TrimLabel => "directive buffers";
+
+        public int Trim(MemoryTrimLevel level)
+        {
+            if (_directiveBuffers == null) return 0;
+            return _directiveBuffers.Trim(level == MemoryTrimLevel.Soft ? 2 : 0);
+        }
+
         // ---- Budget ------------------------------------------------------------------------
 
         private bool HasSpawnBudget()
@@ -335,6 +374,13 @@ namespace MetaLoop.Gameplay.Level
             _disposed = true;
 
             Application.lowMemory -= OnLowMemory;
+
+            if (_memory != null)
+            {
+                _memory.Unregister(this);
+                if (_factory is IMemoryTrimmable trimmableFactory) _memory.Unregister(trimmableFactory);
+                _memory = null;
+            }
 
             _loadedSubscription?.Dispose();
             _unloadingSubscription?.Dispose();

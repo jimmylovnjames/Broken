@@ -22,6 +22,10 @@ Three systems, coupled without coupling their code:
 3. **Mobile thermal governance.** A `PerformanceDirector` scales LODs, shadows, textures, render
    scale, streaming radius and AI tick rate against real Android thermal state — *predictively*,
    using `PowerManager.getThermalHeadroom`.
+4. **Memory governance.** A `MemoryDirector` watches how close the OS is to killing the process
+   (`ActivityManager.MemoryInfo`, release-safe) and sheds pools in escalating stages before it does.
+   Its pressure feeds the same tier fusion, so a memory-squeezed device shrinks its streaming ring
+   through machinery that already exists.
 
 The core package has **zero external package dependencies** and compiles in any Unity 2022+ project.
 
@@ -97,11 +101,11 @@ in this repository. Each is isolated to a single file — see ARCHITECTURE.md §
 
 ## Tests
 
-**105 edit-mode tests, all passing.** Window → General → Test Runner → EditMode → Run All.
+**124 edit-mode tests, all passing.** Window → General → Test Runner → EditMode → Run All.
 
 They cover every subsystem that is pure C# and therefore runnable without a device: the chunk index
 map (including a 40 000-op differential test against `Dictionary`), the event bus under reentrant
-dispatch, the thermal governor over 30 simulated minutes, the AI tick scheduler's bucket maths and
+dispatch, the thermal and memory governors over simulated minutes, the AI tick scheduler's bucket maths and
 delta semantics, and the deterministic directive generator's reproducibility and content
 allow-listing.
 

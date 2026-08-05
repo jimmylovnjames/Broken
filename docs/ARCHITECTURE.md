@@ -263,7 +263,9 @@ UnityEngine API surface it uses. **Eight configurations, all clean with zero war
 | `METALOOP_ADDRESSABLES; UNITY_EDITOR; …` | Addressables integration assembly |
 | `METALOOP_ADDRESSABLES; METALOOP_UNITASK; …` | Both optional backends together |
 
-### 7.1 Edit-mode test suite — 105 tests, all passing
+The governors are the reason the suite is worth having: between them, thermal and memory account for 42 of the 124 tests, and both are pure logic behind an injected clock and an injected probe.
+
+### 7.1 Edit-mode test suite — 124 tests, all passing
 
 `Assets/MetaLoop/Tests/EditMode/` covers every subsystem that is pure C# and therefore executable
 without a device:
@@ -275,6 +277,7 @@ without a device:
 | `PerformanceDirectorTests` | 23 | Dwell timing, hysteresis dead zone, predictive-headroom downgrade, emergency bypass, heuristic discounting, regret backoff, per-tier strike lockout, and a 30-minute sawtooth simulation. |
 | `AiTickSchedulerTests` | 11 | Bucket maths, per-frame cap without starvation, per-agent delta semantics, generation-checked handles. |
 | `DeterministicLevelDirectiveSourceTests` | 14 | Determinism across instances, chunk-bound containment, archetype allow-listing, biome→density coupling, tier gating. |
+| `MemoryDirectorTests` | 19 | Pressure ramp, staged escalation, priority ordering, trim pacing, recovery hysteresis, and non-authoritative discounting. |
 | `StringId` / `ChunkCoord` / `DirectiveBufferPool` / `XorShiftRandom` / `ServiceRegistry` | 31 | Hash stability (pinned literal), signed-coordinate packing, floor-vs-truncate, pool bucketing and caps, registry duplicate rejection and reverse-order disposal. |
 
 Four bugs have been found and fixed so far — two by the tests, two by building the sample scene

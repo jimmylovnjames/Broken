@@ -85,20 +85,35 @@ namespace MetaLoop.World
             _pooledCount++;
         }
 
-        /// <summary>Destroys every parked instance. Wire to <c>Application.lowMemory</c>.</summary>
-        internal void Trim()
+        /// <summary>Destroys every parked instance.</summary>
+        internal int Trim() => Trim(0);
+
+        /// <summary>
+        /// Destroys parked instances beyond <paramref name="keepPerKey"/>. Returns the count
+        /// destroyed. Chunk hierarchies are the most expensive thing here to rebuild, which is why
+        /// the memory director trims them after the cheaper caches.
+        /// </summary>
+        internal int Trim(int keepPerKey)
         {
+            int destroyed = 0;
+
             foreach (KeyValuePair<int, Stack<GameObject>> pair in _pools)
             {
                 Stack<GameObject> stack = pair.Value;
-                while (stack.Count > 0)
+                while (stack.Count > keepPerKey)
                 {
                     GameObject instance = stack.Pop();
-                    if (instance != null) Object.Destroy(instance);
+                    _pooledCount--;
+                    if (instance != null)
+                    {
+                        Object.Destroy(instance);
+                        destroyed++;
+                    }
                 }
             }
 
-            _pooledCount = 0;
+            if (_pooledCount < 0) _pooledCount = 0;
+            return destroyed;
         }
 
         internal void Dispose()

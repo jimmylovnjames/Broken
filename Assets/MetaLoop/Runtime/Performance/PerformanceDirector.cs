@@ -52,6 +52,7 @@ namespace MetaLoop.Performance
         private readonly List<IPerformanceScalable> _scalables = new List<IPerformanceScalable>(16);
 
         private IEventBus _events;
+        private IMemoryPressureSource _memoryPressure;   // optional
 
         private PerformanceProfile _profile;
         private PerformanceTier _tier;
@@ -134,6 +135,12 @@ namespace MetaLoop.Performance
         {
             if (services == null) throw new ArgumentNullException(nameof(services));
             _events = services.Resolve<IEventBus>();
+
+            // Optional. When a MemoryDirector is installed, memory pressure joins heat in the same
+            // fusion below — so a memory-constrained device shrinks its streaming ring and drops
+            // mip levels through the tier machinery that already exists and is already tested,
+            // rather than through a second, parallel set of scaling rules.
+            _memoryPressure = services.TryResolve<IMemoryPressureSource>();
 
             if (_builtInScalables != null)
             {
@@ -318,9 +325,12 @@ namespace MetaLoop.Performance
             float targetMs = 1000f / Mathf.Max(15, _profile.TargetFrameRate);
             float framePressure = Mathf.Clamp01((_smoothedFrameMs - targetMs) / Mathf.Max(1f, targetMs));
 
+            float memoryPressure = _memoryPressure?.MemoryPressure01 ?? 0f;
+
             // Max, not average: any one of these being bad is sufficient reason to shed load, and
             // averaging lets a good signal mask a bad one.
-            return Mathf.Max(severityPressure, Mathf.Max(headroomPressure, framePressure));
+            float worst = Mathf.Max(severityPressure, Mathf.Max(headroomPressure, framePressure));
+            return Mathf.Max(worst, Mathf.Clamp01(memoryPressure));
         }
 
         private bool StepTier(int delta)
@@ -444,6 +454,7 @@ namespace MetaLoop.Performance
 
             _scalables.Clear();
             _events = null;
+            _memoryPressure = null;
         }
     }
 }

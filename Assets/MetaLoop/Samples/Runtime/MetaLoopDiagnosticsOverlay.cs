@@ -36,6 +36,7 @@ namespace MetaLoop.Samples
         private IAiTickScheduler _aiScheduler;
         private IShaderVariantController _shaders;
         private INarrativeContextSource _narrative;
+        private IMemoryDirector _memory;
 
         private GUIStyle _style;
         private string _cached = "MetaLoop: waiting for services…";
@@ -49,6 +50,7 @@ namespace MetaLoop.Samples
             _aiScheduler = services.TryResolve<IAiTickScheduler>();
             _shaders = services.TryResolve<IShaderVariantController>();
             _narrative = services.TryResolve<INarrativeContextSource>();
+            _memory = services.TryResolve<IMemoryDirector>();
         }
 
         private void Update()
@@ -150,10 +152,30 @@ namespace MetaLoop.Samples
                         .Append("  v").Append(context.Version).Append('\n');
             }
 
+            if (_memory != null)
+            {
+                MemorySample mem = _memory.LastSample;
+
+                _builder.Append("MEM    ").Append(_memory.CurrentStage)
+                        .Append("   pressure ").Append(_memory.MemoryPressure01.ToString("0.00"))
+                        .Append("   trims ").Append(_memory.TrimCount);
+
+                if (mem.HasAvailability)
+                {
+                    _builder.Append("   avail ").Append(mem.AvailableBytes / (1024 * 1024)).Append("MB")
+                            .Append("/thr ").Append(mem.LowMemoryThresholdBytes / (1024 * 1024)).Append("MB");
+                }
+
+                if (!mem.IsAuthoritative) _builder.Append("  (estimated)");
+                _builder.Append('\n');
+            }
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Profiler counters are compiled out of release players, which is exactly why the
+            // memory governor above reads system availability instead of these.
             long total = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             long mono = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
-            _builder.Append("MEM    total ").Append(total / (1024 * 1024)).Append("MB")
+            _builder.Append("HEAP   total ").Append(total / (1024 * 1024)).Append("MB")
                     .Append("   mono ").Append(mono / (1024 * 1024)).Append("MB\n");
 #endif
 

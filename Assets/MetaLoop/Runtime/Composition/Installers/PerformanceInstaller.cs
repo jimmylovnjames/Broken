@@ -43,7 +43,44 @@ namespace MetaLoop.Composition.Installers
         [Header("AI")]
         [SerializeField] private bool _installAiTickScheduler = true;
 
+        [Header("Memory")]
+        [Tooltip("Install the memory governor. Without it nothing trims pools proactively and the " +
+                 "only defence left is Application.lowMemory, which fires when it is already late.")]
+        [SerializeField] private bool _installMemoryDirector = true;
+
+        [SerializeField] private MemoryBudgetTable _memoryBudgetTable;
+
+        [Tooltip("Stand-in ceiling for the editor/non-Android probe, in MB. 0 = half of system RAM.")]
+        [Min(0)] [SerializeField] private int _editorMemoryCeilingMb;
+
         public override int InstallOrder => -100;
+
+        private void InstallMemoryDirector(CentralDispatcher dispatcher)
+        {
+            if (!_installMemoryDirector) return;
+
+            if (_memoryBudgetTable == null)
+            {
+                Debug.LogWarning($"[MetaLoop] '{name}' has no MemoryBudgetTable assigned; the memory " +
+                                 "governor will not be installed and pools will only be trimmed on " +
+                                 "Application.lowMemory.", this);
+                return;
+            }
+
+            var probes = new IMemoryProbe[]
+            {
+                new AndroidMemoryProbe(),                              // authoritative, release-safe
+                new ProfilerMemoryProbe(_editorMemoryCeilingMb)        // editor / non-Android fallback
+            };
+
+            var memory = new MemoryDirector(_memoryBudgetTable, probes);
+
+            // Registered under both contracts: systems that trim resolve IMemoryDirector, while the
+            // performance governor only needs the pressure reading.
+            dispatcher.AddSystem(memory);
+            dispatcher.Services.Register<IMemoryDirector>(memory);
+            dispatcher.Services.Register<IMemoryPressureSource>(memory);
+        }
 
         public override void Install(CentralDispatcher dispatcher, MetaLoopSceneContext scene)
         {
@@ -85,6 +122,8 @@ namespace MetaLoop.Composition.Installers
             {
                 dispatcher.AddSystemAs<IAiTickScheduler>(new AiTickScheduler());
             }
+
+            InstallMemoryDirector(dispatcher);
         }
     }
 }

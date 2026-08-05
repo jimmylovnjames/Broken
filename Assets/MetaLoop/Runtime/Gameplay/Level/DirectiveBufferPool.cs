@@ -69,6 +69,28 @@ namespace MetaLoop.Gameplay.Level
             for (int i = 0; i < _buckets.Length; i++) _buckets[i].Clear();
         }
 
+        /// <summary>
+        /// Releases retained buffers, keeping at most <paramref name="keepPerBucket"/> of each size.
+        /// Returns how many were dropped. These are plain managed arrays, so this is the cheapest
+        /// thing the memory director can reclaim — hence its low trim priority.
+        /// </summary>
+        public int Trim(int keepPerBucket)
+        {
+            int dropped = 0;
+
+            for (int i = 0; i < _buckets.Length; i++)
+            {
+                Stack<LevelDirective[]> bucket = _buckets[i];
+                while (bucket.Count > keepPerBucket)
+                {
+                    bucket.Pop();
+                    dropped++;
+                }
+            }
+
+            return dropped;
+        }
+
         private static int ExponentFor(int length)
         {
             int exponent = MinBucketExponent;

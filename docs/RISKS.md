@@ -152,9 +152,39 @@ It lives in an optional assembly that Unity **skips entirely** when the package 
 requires that symbol, so the assembly and its package reference both vanish together. The core
 package still compiles with zero optional dependencies.
 
-**Still not covered:** an explicit memory *budget accounting* layer — eviction driven by
-`Profiler.GetTotalAllocatedMemoryLong()` against a per-device-class ceiling. The handle counter is
-a leak detector, not a budget. Also: ship ASTC, not ETC2, wherever the tier supports it.
+**Proactive eviction, now shipped.** `MemoryDirector` watches how close the OS is to killing the
+process and sheds reclaimable memory in escalating stages before it does.
+
+Two design calls worth stating, because the obvious approach fails silently:
+
+- **It reads system availability, not our own footprint.** The tempting signal,
+  `Profiler.GetTotalAllocatedMemoryLong()`, requires `ENABLE_PROFILER` and returns **0 in a release
+  player** — a memory governor built on it governs nothing in the build that ships. Instead
+  `AndroidMemoryProbe` reads `ActivityManager.MemoryInfo` over JNI: `availMem` measured against
+  `threshold`, the level at which the OS starts killing background processes. That is release-safe
+  and is a direct read on how close we are to being next.
+- **It does not invent a second scaling system.** Streaming radius and mip limit are the biggest
+  levers on resident memory and the tier governor already owns both, so `MemoryDirector` exposes
+  `IMemoryPressureSource` and `PerformanceDirector` folds it into the same `max()` fusion it runs
+  for heat. Memory pressure shrinks the streaming ring through machinery that is already tested.
+  What lives in the memory director is only what tiers cannot express: trimming pools.
+
+| Stage | Entry pressure | Trim | Cost to recover |
+|---|---|---|---|
+| Elevated | 0.50 | `Soft` — halve pools, keep 1 chunk/key | One Instantiate per refill |
+| High | 0.75 | `Hard` — empty every pool | A visible hitch when content respawns |
+| Critical | 0.92 | `Critical` + `UnloadUnusedAssets` + `GC.Collect` | Hundreds of ms — taken only against an OOM kill |
+
+Trimmables run cheapest-first by `TrimPriority` (directive buffers 0 → archetype pools 10 → chunk
+hierarchies 20), so the free reclaim is exhausted before anything the player notices. Escalation is
+immediate but **re-trimming is paced at 20 s**: every trim destroys instances that must be rebuilt,
+and trimming on a tight loop trades a memory problem for a frame-time one. Recovery needs pressure
+to clear a 0.12 band for 12 s. `Application.lowMemory` is wired as the emergency floor, not the
+primary signal — by the time it fires you are already in the blast radius.
+
+**Still not covered:** the comfort multiplier and stage thresholds are informed defaults, not
+measured ones — retune `MemoryBudgetTable` per device class. And ship ASTC, not ETC2, wherever the
+tier supports it.
 
 ---
 

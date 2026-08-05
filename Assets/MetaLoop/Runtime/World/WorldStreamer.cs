@@ -40,7 +40,8 @@ namespace MetaLoop.World
     /// Awake/OnEnable when each child is enabled, so the cost can be spread. A prefab that ignores
     /// this still works; it just costs its whole activation on one frame.
     /// </summary>
-    public sealed class WorldStreamer : IWorldStreamer, IMetaLoopSystem, ITickable, IPerformanceScalable
+    public sealed class WorldStreamer : IWorldStreamer, IMetaLoopSystem, ITickable, IPerformanceScalable,
+        IMemoryTrimmable
     {
         private enum SlotState : byte
         {
@@ -86,6 +87,7 @@ namespace MetaLoop.World
         private IEventBus _events;
         private IShaderVariantController _shaders;      // optional
         private IPerformanceDirector _director;         // optional
+        private IMemoryDirector _memory;                // optional
 
         private PerformanceProfile _profile = PerformanceProfile.Fallback;
         private Transform _focus;
@@ -188,6 +190,8 @@ namespace MetaLoop.World
             // Optional collaborators: the streamer degrades cleanly without either of them.
             _shaders = services.TryResolve<IShaderVariantController>();
             _director = services.TryResolve<IPerformanceDirector>();
+            _memory = services.TryResolve<IMemoryDirector>();
+            _memory?.Register(this);
 
             if (_director != null)
             {
@@ -579,6 +583,22 @@ namespace MetaLoop.World
 
         private void ChargeBudget(double milliseconds) => _budgetUsedMs += milliseconds;
 
+
+        // ---- IMemoryTrimmable ---------------------------------------------------------------
+
+        /// <summary>Trimmed after the free caches: rebuilding a chunk hierarchy costs an Instantiate.</summary>
+        public int TrimPriority => 20;
+
+        public string TrimLabel => "chunk pool";
+
+        public int Trim(MemoryTrimLevel level)
+        {
+            // Soft keeps one hierarchy per payload key, so backtracking one chunk is still free.
+            // Hard and Critical give everything back and accept the re-instantiate cost.
+            int keepPerKey = level == MemoryTrimLevel.Soft ? 1 : 0;
+            return _pool.Trim(keepPerKey);
+        }
+
         // ---- Teardown ---------------------------------------------------------------------
 
         public void Dispose()
@@ -587,6 +607,8 @@ namespace MetaLoop.World
             _disposed = true;
 
             _director?.Unregister(this);
+            _memory?.Unregister(this);
+            _memory = null;
 
             FlushAll();
             _pool.Dispose();

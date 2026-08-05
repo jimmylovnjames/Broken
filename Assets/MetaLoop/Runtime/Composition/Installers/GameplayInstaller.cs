@@ -70,7 +70,7 @@ namespace MetaLoop.Composition.Installers
             // Always last, always present. This is the guarantee that every chunk populates.
             sources.Add(new DeterministicLevelDirectiveSource(_manifest, _archetypeTable, directiveBuffers));
 
-            dispatcher.AddSystem(new LevelConstructor(sources.ToArray(), parkedRoot));
+            dispatcher.AddSystem(new LevelConstructor(sources.ToArray(), parkedRoot, directiveBuffers));
 
             var sinks = new List<IDialogueContextSink>(1);
             if (_installBaselineSink)
