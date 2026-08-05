@@ -192,6 +192,13 @@ based on package presence, but the assembly reference still has to be added by h
 window where the code compiles against a type the assembly cannot see. An explicit two-step never
 half-configures.
 
+For optional packages that can live in their *own* assembly there is a better answer, used by
+`MetaLoop.Integrations.Addressables`: pair `versionDefines` with `defineConstraints` on the same
+asmdef. Unity resolves the version define first, the constraint then fails when the package is
+absent, and the whole assembly — reference included — is skipped rather than failing to compile.
+UniTask cannot use that trick because its types appear in core interface signatures, not in an
+isolated adapter.
+
 Call sites alias the task type per file, so the backend swap is a compile-time no-op:
 
 ```csharp
@@ -243,18 +250,20 @@ Every Android and Unity API used is real and documented: `PowerManager.getCurren
 ## 7. Verification performed
 
 The package was type-checked with `dotnet build` (C# 9, netstandard2.1) against a stub of the
-UnityEngine API surface it uses. **Six configurations, all clean with zero warnings:**
+UnityEngine API surface it uses. **Eight configurations, all clean with zero warnings:**
 
 | Configuration | Exercises |
 |---|---|
 | `UNITY_ANDROID; UNITY_2022_2_OR_NEWER; DEVELOPMENT_BUILD` | JNI thermal path, dev-only diagnostics |
-| `UNITY_EDITOR; UNITY_2022_2_OR_NEWER` | Editor bake entry points, non-JNI fallback |
+| `UNITY_EDITOR; UNITY_2022_2_OR_NEWER` | Editor bake entry points, the setup script, non-JNI fallback |
 | `UNITY_2022_2_OR_NEWER; UNITY_IOS` | Non-Android platform path |
 | `UNITY_ANDROID; UNITY_2022_2_OR_NEWER; UNITY_2023_1_OR_NEWER` | `globalTextureMipmapLimit` vs `masterTextureLimit` |
 | `UNITY_ANDROID` (no 2022_2) | `FindObjectsOfType` fallback |
 | `METALOOP_UNITASK; UNITY_ANDROID; UNITY_2022_2_OR_NEWER` | UniTask aliases and custom-task async methods |
+| `METALOOP_ADDRESSABLES; UNITY_EDITOR; …` | Addressables integration assembly |
+| `METALOOP_ADDRESSABLES; METALOOP_UNITASK; …` | Both optional backends together |
 
-### 7.1 Edit-mode test suite — 101 tests, all passing
+### 7.1 Edit-mode test suite — 105 tests, all passing
 
 `Assets/MetaLoop/Tests/EditMode/` covers every subsystem that is pure C# and therefore executable
 without a device:
@@ -263,7 +272,7 @@ without a device:
 |---|---|---|
 | `ChunkIndexMapTests` | 10 | Probe/rehash/tombstone correctness, including a 40 000-operation differential test against `Dictionary`. A bug here loses chunks silently. |
 | `EventBusTests` + `DisposableBagTests` | 16 | Reentrant subscribe/unsubscribe during dispatch, handler ordering, fault isolation, teardown severing. |
-| `PerformanceDirectorTests` | 19 | Dwell timing, hysteresis dead zone, predictive-headroom downgrade, emergency bypass, heuristic discounting, regret backoff, and a 30-minute sawtooth simulation. |
+| `PerformanceDirectorTests` | 23 | Dwell timing, hysteresis dead zone, predictive-headroom downgrade, emergency bypass, heuristic discounting, regret backoff, per-tier strike lockout, and a 30-minute sawtooth simulation. |
 | `AiTickSchedulerTests` | 11 | Bucket maths, per-frame cap without starvation, per-agent delta semantics, generation-checked handles. |
 | `DeterministicLevelDirectiveSourceTests` | 14 | Determinism across instances, chunk-bound containment, archetype allow-listing, biome→density coupling, tier gating. |
 | `StringId` / `ChunkCoord` / `DirectiveBufferPool` / `XorShiftRandom` / `ServiceRegistry` | 31 | Hash stability (pinned literal), signed-coordinate packing, floor-vs-truncate, pool bucketing and caps, registry duplicate rejection and reverse-order disposal. |

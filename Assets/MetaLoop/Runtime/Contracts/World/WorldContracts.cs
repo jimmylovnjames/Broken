@@ -104,6 +104,22 @@ namespace MetaLoop.Contracts.World
         void Release(in ChunkPayload payload);
     }
 
+    /// <summary>
+    /// ScriptableObject base for payload providers.
+    ///
+    /// It exists so the composition root can serialize a provider reference without naming a
+    /// concrete backend: <c>WorldInstaller</c> holds one of these, and dropping in the Addressables
+    /// provider instead of the prefab one is an inspector change rather than a code change. A bare
+    /// <see cref="IChunkPayloadProvider"/> field cannot do that — Unity does not serialize interface
+    /// references.
+    /// </summary>
+    public abstract class ChunkPayloadProviderAsset : ScriptableObject, IChunkPayloadProvider
+    {
+        public abstract GameTaskPayload LoadAsync(ChunkDescriptor descriptor, CancellationToken ct);
+
+        public abstract void Release(in ChunkPayload payload);
+    }
+
     /// <summary>Live handle to a resident chunk.</summary>
     public readonly struct ChunkHandle
     {

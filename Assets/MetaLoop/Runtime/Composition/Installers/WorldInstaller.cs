@@ -17,7 +17,9 @@ namespace MetaLoop.Composition.Installers
     public sealed class WorldInstaller : ServiceInstaller
     {
         [SerializeField] private BakedWorldManifest _manifest;
-        [SerializeField] private PrefabChunkPayloadProvider _payloadProvider;
+        [Tooltip("Any ChunkPayloadProviderAsset. Swap the prefab provider for the Addressables " +
+                 "one here — no code change anywhere else.")]
+        [SerializeField] private ChunkPayloadProviderAsset _payloadProvider;
 
         [Header("Pooling")]
         [Tooltip("Chunk hierarchies retained per payload key. Higher trades memory for fewer " +

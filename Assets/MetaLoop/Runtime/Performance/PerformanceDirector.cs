@@ -37,6 +37,14 @@ namespace MetaLoop.Performance
         private const float FrameSmoothingTau = 0.75f;   // seconds
         private const float MaxUpgradeBackoff = 4f;
 
+        /// <summary>Regretted upgrades into a tier before that tier is locked out entirely.</summary>
+        private const int StrikesBeforeBlock = 2;
+
+        /// <summary>First block length. Doubles per additional strike, so lockout escalates.</summary>
+        private const float BaseBlockSeconds = 60f;
+
+        private const int TierCount = 5;
+
         private readonly PerformanceProfileTable _table;
         private readonly IThermalProvider[] _providers;
         private readonly IPerformanceScalable[] _builtInScalables;
@@ -60,6 +68,15 @@ namespace MetaLoop.Performance
         private float _upgradeTimer;
         private float _upgradeBackoff = 1f;
         private float _timeSinceLastUpgrade = float.MaxValue;
+
+        // Per-tier lockout. Global backoff alone only slows the sawtooth (measured: a 22 s cycle
+        // widening to 82 s, still 46 transitions in 30 minutes) because it never learns WHICH tier
+        // the device cannot sustain — it just waits longer before making the same mistake again.
+        private readonly int[] _tierStrikes = new int[TierCount];
+        private readonly float[] _tierBlockedUntil = new float[TierCount];
+        private float _sessionClock;
+        private PerformanceTier _lastUpgradeTarget;
+        private bool _hasRecentUpgrade;
 
         private bool _disposed;
 
@@ -171,6 +188,8 @@ namespace MetaLoop.Performance
 
             float deltaTime = _unscaledDeltaProvider();
             if (deltaTime <= 0f) return;
+
+            _sessionClock += deltaTime;
 
             UpdateFrameTime(deltaTime);
             UpdateThermalSample(deltaTime);
@@ -309,16 +328,72 @@ namespace MetaLoop.Performance
             int next = Mathf.Clamp((int)_tier + delta, (int)PerformanceTier.Ultra, (int)PerformanceTier.Survival);
             if (next == (int)_tier) return false;
 
+            bool isUpgrade = delta < 0;
+
+            // A tier the device has already proved it cannot sustain is not retried until its
+            // lockout expires. This is what turns "oscillate more slowly" into "stop oscillating".
+            if (isUpgrade && IsTierBlocked((PerformanceTier)next)) return false;
+
             ApplyTier((PerformanceTier)next, force: false);
+
+            if (isUpgrade)
+            {
+                _lastUpgradeTarget = (PerformanceTier)next;
+                _hasRecentUpgrade = true;
+            }
+
             return true;
+        }
+
+        /// <summary>True while <paramref name="tier"/> is locked out by accumulated strikes.</summary>
+        public bool IsTierBlocked(PerformanceTier tier)
+        {
+            int index = (int)tier;
+            if (index < 0 || index >= TierCount) return false;
+            return _sessionClock < _tierBlockedUntil[index];
+        }
+
+        /// <summary>Regretted-upgrade count for a tier. Diagnostics and tests.</summary>
+        public int GetTierStrikes(PerformanceTier tier)
+        {
+            int index = (int)tier;
+            return index < 0 || index >= TierCount ? 0 : _tierStrikes[index];
+        }
+
+        /// <summary>
+        /// Forgets everything learned about this device. For QA and for a genuine context change —
+        /// the player plugging in, or leaving a hot car.
+        /// </summary>
+        public void ResetAdaptation()
+        {
+            System.Array.Clear(_tierStrikes, 0, TierCount);
+            System.Array.Clear(_tierBlockedUntil, 0, TierCount);
+            _upgradeBackoff = 1f;
+            _hasRecentUpgrade = false;
+            _timeSinceLastUpgrade = float.MaxValue;
         }
 
         private void RegisterRegretIfRecentUpgrade()
         {
-            if (_timeSinceLastUpgrade > _table.UpgradeRegretWindow) return;
+            if (!_hasRecentUpgrade || _timeSinceLastUpgrade > _table.UpgradeRegretWindow) return;
 
-            _upgradeBackoff = Mathf.Min(MaxUpgradeBackoff, _upgradeBackoff * 2f);
+            _hasRecentUpgrade = false;
             _timeSinceLastUpgrade = float.MaxValue;
+            _upgradeBackoff = Mathf.Min(MaxUpgradeBackoff, _upgradeBackoff * 2f);
+
+            // Charge the strike to the tier we upgraded INTO, not the one we are dropping to.
+            // That tier is the one this device cannot hold.
+            int index = (int)_lastUpgradeTarget;
+            if (index < 0 || index >= TierCount) return;
+
+            _tierStrikes[index]++;
+            if (_tierStrikes[index] < StrikesBeforeBlock) return;
+
+            float block = BaseBlockSeconds * Mathf.Pow(2f, _tierStrikes[index] - StrikesBeforeBlock + 1);
+            _tierBlockedUntil[index] = _sessionClock + block;
+
+            Debug.Log($"[MetaLoop] Tier '{_lastUpgradeTarget}' regretted {_tierStrikes[index]}x; " +
+                      $"locked out for {block:0}s. The governor is converging on what this device sustains.");
         }
 
         private void ApplyTier(PerformanceTier tier, bool force)

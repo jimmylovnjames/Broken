@@ -36,6 +36,10 @@ Assets/MetaLoop/Runtime/
   Rendering/     MobileShaderController, GpuTierDetector, ShaderVariantSet
   Gameplay/      LevelConstructor, directive sources, NarrativeContextAssembler, Baseline sink
   Composition/   MetaLoopBootstrap + installers — the only assembly that knows concrete types
+Assets/MetaLoop/Integrations/Addressables/   optional; self-enabling when the package is present
+Assets/MetaLoop/Samples/Runtime/             demo focus driver, world clock, diagnostics overlay
+Assets/MetaLoop/Tests/EditMode/              105 tests
+Assets/MetaLoop/Editor/                      one-click sample setup
 ```
 
 ## Setup
@@ -70,13 +74,15 @@ provider; biome archetype table; archetype catalog; then the installers), add a 
 That is what lets the streamer spread activation across frames instead of paying the whole cost on
 the frame a chunk appears.
 
-## Enabling UniTask (recommended for shipping)
+## Optional backends
 
-1. Add `UniTask` to the `references` array of each MetaLoop `.asmdef`.
-2. Add `METALOOP_UNITASK` to Scripting Define Symbols.
+| Package | Enable |
+|---|---|
+| **Addressables** | Install `com.unity.addressables`. `MetaLoop.Integrations.Addressables` self-enables via `versionDefines` + `defineConstraints`; when the package is absent Unity skips the assembly and its reference together. Then assign `AddressableChunkPayloadProvider` to the World installer in place of the prefab provider — an inspector swap, no code change. |
+| **UniTask** | Add `UniTask` to each MetaLoop asmdef's references, then define `METALOOP_UNITASK`. Manual because UniTask's types appear in core interface signatures rather than in an isolated adapter — ARCHITECTURE.md §4. |
 
-Both backends are verified to compile. See ARCHITECTURE.md §4 for why this is a deliberate two-step
-rather than an asmdef `versionDefine`.
+**Use the Addressables provider before shipping.** The default prefab provider holds hard
+references, so every chunk prefab and its whole texture set loads with the scene.
 
 ## Integration points
 
@@ -91,7 +97,7 @@ in this repository. Each is isolated to a single file — see ARCHITECTURE.md §
 
 ## Tests
 
-**101 edit-mode tests, all passing.** Window → General → Test Runner → EditMode → Run All.
+**105 edit-mode tests, all passing.** Window → General → Test Runner → EditMode → Run All.
 
 They cover every subsystem that is pure C# and therefore runnable without a device: the chunk index
 map (including a 40 000-op differential test against `Dictionary`), the event bus under reentrant
@@ -99,13 +105,14 @@ dispatch, the thermal governor over 30 simulated minutes, the AI tick scheduler'
 delta semantics, and the deterministic directive generator's reproducibility and content
 allow-listing.
 
-Writing them found two real bugs — see ARCHITECTURE.md §7.1.
+Writing them found two real bugs; building the sample scene found two more. See
+ARCHITECTURE.md §7.1.
 
 ## Verification
 
 Type-checked with `dotnet build` (C# 9 / netstandard2.1) against a stub of the UnityEngine surface
-it uses, across **six define configurations** — Android, editor, non-Android, Unity 2023+ API paths,
-pre-2022.2 fallback, and UniTask — all clean with zero warnings.
+it uses, across **eight define configurations** — Android, editor, non-Android, Unity 2023+ API paths,
+pre-2022.2 fallback, UniTask, and Addressables — all clean with zero warnings.
 
 Together these establish that the code compiles across every `#if` branch, references no
 non-existent Unity API, and that the pure-logic core behaves as specified. They do **not** cover

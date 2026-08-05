@@ -297,34 +297,139 @@ namespace MetaLoop.Tests
                     }
                 }
 
-                // Measured with the shipped tuning: 46 transitions = 23 up/down cycles in 30 min.
-                // Without regret backoff the cycle is the bare 20 s upgrade dwell + 2 s downgrade
-                // dwell = 22 s, which would be ~163 transitions. Backoff caps at 4x, so the cycle
-                // converges to ~82 s rather than stopping outright. See docs/RISKS.md.
-                Assert.LessOrEqual(transitionTimes.Count, 60,
+                // Measured across three governor designs, same scenario, same 30 minutes:
+                //   bare dwell (22 s cycle)                     ~163 transitions
+                //   + global regret backoff, capped 4x           46 transitions
+                //   + per-tier strike lockout (shipped)          10 transitions
+                // The last one converges: upgrades into High are refused outright once the device
+                // has proved twice that it cannot hold that tier.
+                Assert.LessOrEqual(transitionTimes.Count, 16,
                     $"Governor oscillated {transitionTimes.Count} times in 30 minutes.");
 
-                // Transitions alternate upgrade, downgrade, upgrade... so the oscillation PERIOD is
-                // the gap between successive upgrades (even indices). The odd gaps are just the
-                // fixed 2 s downgrade dwell and say nothing about convergence.
-                Assert.GreaterOrEqual(transitionTimes.Count, 6, "Scenario did not oscillate at all.");
+                Assert.GreaterOrEqual(transitionTimes.Count, 2,
+                    "Scenario did not oscillate at all — the fixture is not exercising the governor.");
 
-                // Measured: first observable period 42 s (backoff has already doubled once by the
-                // second upgrade), converging to 82 s at the 4x cap. Against the un-backed-off
-                // 22 s cycle that is a 3.7x reduction in oscillation rate.
-                float firstPeriod = transitionTimes[2] - transitionTimes[0];
-                int lastEven = ((transitionTimes.Count - 1) / 2) * 2;
-                float lastPeriod = transitionTimes[lastEven] - transitionTimes[lastEven - 2];
+                // Convergence, stated as the property that actually matters to a player: the second
+                // half of a long session should be almost entirely quiet.
+                float lastTransition = transitionTimes[transitionTimes.Count - 1];
+                Assert.Less(lastTransition, sessionSeconds * 0.75f,
+                    $"Still changing tier at {lastTransition:0}s of a {sessionSeconds:0}s session; " +
+                    "the governor has not settled.");
 
-                Assert.GreaterOrEqual(lastPeriod, firstPeriod * 1.8f,
-                    $"Regret backoff must keep widening the cycle " +
-                    $"(first {firstPeriod:0.0}s, last {lastPeriod:0.0}s).");
-
-                Assert.Greater(lastPeriod, 70f,
-                    "Converged cycle is far shorter than the 4x backoff cap implies.");
+                // And it settled for the right reason.
+                Assert.GreaterOrEqual(rig.Director.GetTierStrikes(PerformanceTier.High), 2,
+                    "The unsustainable tier should have accumulated strikes.");
+                Assert.IsTrue(rig.Director.IsTierBlocked(PerformanceTier.High),
+                    "The unsustainable tier should be locked out by the end of the session.");
 
                 Assert.AreNotEqual(PerformanceTier.Survival, rig.Director.CurrentTier,
                     "A merely over-ambitious tier must not collapse the game to Survival.");
+            }
+        }
+
+        /// <summary>
+        /// Advances until the governor reaches <paramref name="target"/>, stopping the instant it
+        /// does. A fixed advance would sail straight past High into Ultra once the dwell elapses
+        /// twice, which is not the scenario under test.
+        /// </summary>
+        private static bool AdvanceUntilTier(Rig rig, PerformanceTier target, float maxSeconds)
+        {
+            const float step = 0.5f;
+            for (float elapsed = 0f; elapsed < maxSeconds; elapsed += step)
+            {
+                rig.Advance(step);
+                if (rig.Director.CurrentTier == target) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Drives <paramref name="cycles"/> upgrade-then-immediately-regret loops.</summary>
+        private static void AccumulateStrikes(Rig rig, int cycles)
+        {
+            for (int cycle = 0; cycle < cycles; cycle++)
+            {
+                rig.Thermal.Set(ThermalSeverity.None, headroom: 0.05f);
+                Assert.IsTrue(AdvanceUntilTier(rig, PerformanceTier.High, 200f),
+                    $"Setup: upgrade {cycle} never happened.");
+
+                rig.Thermal.Set(ThermalSeverity.Light, headroom: 0.95f);
+                Assert.IsTrue(AdvanceUntilTier(rig, PerformanceTier.Balanced, 30f),
+                    $"Setup: downgrade {cycle} never happened.");
+            }
+        }
+
+        [Test]
+        public void RepeatedlyRegrettedTier_IsLockedOut()
+        {
+            using (Rig rig = CreateRig(PerformanceTier.Balanced))
+            {
+                AccumulateStrikes(rig, 2);
+
+                Assert.AreEqual(2, rig.Director.GetTierStrikes(PerformanceTier.High));
+                Assert.IsTrue(rig.Director.IsTierBlocked(PerformanceTier.High));
+
+                // Now stay cool for far longer than any dwell. The tier must NOT be retried.
+                rig.Thermal.Set(ThermalSeverity.None, headroom: 0.05f);
+                rig.Advance(100f);
+
+                Assert.AreEqual(PerformanceTier.Balanced, rig.Director.CurrentTier,
+                    "A locked-out tier was retried before its lockout expired.");
+            }
+        }
+
+        [Test]
+        public void TierLockout_ExpiresRatherThanBeingPermanent()
+        {
+            // A device that cooled down for real — put in a pocket, plugged in — must eventually be
+            // allowed back up. A permanent lockout would strand a good phone on a bad tier.
+            using (Rig rig = CreateRig(PerformanceTier.Balanced))
+            {
+                AccumulateStrikes(rig, 2);
+
+                Assert.IsTrue(rig.Director.IsTierBlocked(PerformanceTier.High));
+
+                rig.Thermal.Set(ThermalSeverity.None, headroom: 0.02f);
+
+                // First block is 120 s; give it room, but stop the moment it recovers.
+                bool recovered = AdvanceUntilTier(rig, PerformanceTier.High, 400f);
+
+                Assert.IsFalse(rig.Director.IsTierBlocked(PerformanceTier.High),
+                    "Lockout must expire; a permanent one strands a recovered device.");
+                Assert.IsTrue(recovered, "Governor never returned to High after the lockout expired.");
+            }
+        }
+
+        [Test]
+        public void ResetAdaptation_ClearsStrikesAndLockouts()
+        {
+            using (Rig rig = CreateRig(PerformanceTier.Balanced))
+            {
+                AccumulateStrikes(rig, 2);
+
+                Assert.IsTrue(rig.Director.IsTierBlocked(PerformanceTier.High));
+
+                rig.Director.ResetAdaptation();
+
+                Assert.AreEqual(0, rig.Director.GetTierStrikes(PerformanceTier.High));
+                Assert.IsFalse(rig.Director.IsTierBlocked(PerformanceTier.High));
+            }
+        }
+
+        [Test]
+        public void DowngradeIsNeverBlocked_EvenIntoAStruckTier()
+        {
+            // Strikes must only ever gate UPGRADES. Blocking a downgrade would trap the game on a
+            // tier the device is actively overheating on — the exact opposite of the intent.
+            using (Rig rig = CreateRig(PerformanceTier.Balanced))
+            {
+                AccumulateStrikes(rig, 2);
+
+                rig.Thermal.Set(ThermalSeverity.Moderate, headroom: 0.99f);
+                rig.Advance(60f);
+
+                Assert.Greater((int)rig.Director.CurrentTier, (int)PerformanceTier.Balanced,
+                    "Sustained pressure must still shed tiers regardless of strike state.");
             }
         }
 

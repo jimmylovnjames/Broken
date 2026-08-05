@@ -61,23 +61,29 @@ Worse, the naive fix — scale down when hot, scale up when cool — produces a 
 **Measured** (`SawtoothScenario_ConvergesInsteadOfOscillatingForever`, 30 simulated minutes against
 a device that sustains Balanced but not High):
 
-| | Oscillation cycle | Transitions in 30 min |
+| Governor design | Behaviour | Transitions in 30 min |
 |---|---|---|
-| Bare dwell, no backoff | 22 s (20 s upgrade + 2 s downgrade) | ~163 |
-| Shipped tuning, backoff capped at 4× | converges to **82 s** | **46** |
+| Bare dwell only | 22 s cycle (20 s upgrade + 2 s downgrade) | ~163 |
+| + global regret backoff, capped 4× | widens to an 82 s cycle | 46 |
+| **+ per-tier strike lockout (shipped)** | **converges; silent after ~16 min** | **10** |
 
-So regret backoff cuts the oscillation rate **3.7×** — it does not eliminate it. Because the
-backoff multiplier is capped at 4×, the governor settles into a slow cycle rather than stopping.
-A tier change every ~80 s is far better than every 22 s, but it is still a change the player may
-perceive.
+Global backoff alone only slows the sawtooth, because it never learns *which* tier the device
+cannot hold — it just waits longer before making the same mistake again. The shipped governor
+charges a **strike to the tier it upgraded into** whenever that upgrade is regretted inside the
+window, and locks that tier out entirely after two strikes. Lockout length doubles per additional
+strike (120 s, 240 s, 480 s, …), so a device that keeps failing at High stops being offered High.
 
-**Not covered, and the obvious next improvement:** the backoff is global, not per-tier. A governor
-that remembered *which* tier it regretted — refusing that specific tier for a long cooldown after
-N regrets, instead of merely waiting longer before retrying it — would converge to the sustainable
-tier and stop. That is a contained change to `PerformanceDirector.RegisterRegretIfRecentUpgrade`
-plus a per-tier strike array, and the existing test would measure the improvement directly.
+Net effect: **16× fewer tier changes** than bare dwell, and the last transition in a 30-minute
+session lands around the 16-minute mark — the rest of the session is quiet.
 
-Also not covered: the tuning constants are informed defaults, not measured ones. Retune
+Three deliberate limits on that mechanism, each covered by a test:
+- Lockouts **expire**. A permanent one would strand a phone that genuinely cooled down (pocket,
+  charger, air conditioning) on a tier well below what it can now sustain.
+- Strikes gate **upgrades only**. Blocking a downgrade would trap the game on a tier the device is
+  actively overheating on — the exact opposite of the intent.
+- `ResetAdaptation()` clears everything, for QA and for a real context change.
+
+**Not covered:** the tuning constants are informed defaults, not measured ones. Retune
 `PerformanceProfileTable` per device class during certification — that is why they live in an asset
 and not in code. Profile the **sustained** frame budget after 20 minutes of play, never the first
 minute.
@@ -135,10 +141,20 @@ reviewer's flagship.
 | Live-subscriber leak report at teardown, dev builds | `EventBus.Dispose` |
 | Streaming radius itself scales with thermal tier (5→2 chunks), and radius is the dominant term in resident memory | `PerformanceProfileTable` |
 
-**Not covered:** an explicit memory *budget accounting* layer. The right next step is an
-Addressables-backed `IChunkPayloadProvider` with reference counting, plus eviction driven by
-`Profiler.GetTotalAllocatedMemoryLong()` against a per-device-class ceiling. Ship ASTC, not ETC2,
-wherever the tier supports it.
+**Addressables backend, now shipped.** `AddressableChunkPayloadProvider` replaces the prefab
+provider without a code change — `WorldInstaller` serializes the abstract `ChunkPayloadProviderAsset`,
+so it is an inspector swap. It reference-counts through Addressables, releases handles on the
+cancelled and failed paths as well as the happy one, and warns once if outstanding handles climb
+past the resident chunk count (which is what a missing `Release` looks like).
+
+It lives in an optional assembly that Unity **skips entirely** when the package is absent —
+`versionDefines` maps `com.unity.addressables` to `METALOOP_ADDRESSABLES`, and `defineConstraints`
+requires that symbol, so the assembly and its package reference both vanish together. The core
+package still compiles with zero optional dependencies.
+
+**Still not covered:** an explicit memory *budget accounting* layer — eviction driven by
+`Profiler.GetTotalAllocatedMemoryLong()` against a per-device-class ceiling. The handle counter is
+a leak detector, not a budget. Also: ship ASTC, not ETC2, wherever the tier supports it.
 
 ---
 

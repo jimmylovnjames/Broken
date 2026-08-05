@@ -26,7 +26,7 @@ namespace MetaLoop.World
     /// intentionally not referenced here so the core package carries no optional-package coupling.
     /// </summary>
     [CreateAssetMenu(menuName = "MetaLoop/World/Prefab Chunk Payload Provider", fileName = "ChunkPayloadProvider")]
-    public sealed class PrefabChunkPayloadProvider : ScriptableObject, IChunkPayloadProvider
+    public sealed class PrefabChunkPayloadProvider : ChunkPayloadProviderAsset
     {
         [Serializable]
         public struct Entry
@@ -73,7 +73,7 @@ namespace MetaLoop.World
             _built = true;
         }
 
-        public async GameTaskPayload LoadAsync(ChunkDescriptor descriptor, CancellationToken ct)
+        public override async GameTaskPayload LoadAsync(ChunkDescriptor descriptor, CancellationToken ct)
         {
             if (!_built) Build();
 
@@ -104,6 +104,6 @@ namespace MetaLoop.World
         }
 
         /// <summary>Nothing to release: this backend holds hard references for the asset's lifetime.</summary>
-        public void Release(in ChunkPayload payload) { }
+        public override void Release(in ChunkPayload payload) { }
     }
 }
