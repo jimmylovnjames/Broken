@@ -1,8 +1,8 @@
 # MetaLoop
 
 A production-shaped Unity 2022+ scaffold for an Android open-world FPS RPG, coupling **procedural
-world generation**, **narrative context**, and **mobile thermal governance** through a single
-dispatcher.
+world generation**, **narrative context**, and **mobile thermal and memory governance** through a
+single dispatcher.
 
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — dependency analysis, dispatcher design, assembly
   topology, stated assumptions, verification performed
@@ -12,7 +12,7 @@ dispatcher.
 
 ## What this is
 
-Three systems, coupled without coupling their code:
+Four systems, coupled without coupling their code:
 
 1. **Procedural → narrative sync.** Sceelix biome metadata drives NPC dialogue context through
    exactly one path, with no second tuning curve on the narrative side.
@@ -36,13 +36,13 @@ Assets/MetaLoop/Runtime/
   Contracts/     interfaces + POD structs only, zero dependencies
   Core/          CentralDispatcher, ServiceRegistry, EventBus, MetaLoopBehaviour
   World/         WorldStreamer, BakedWorldManifest, ChunkIndexMap, ChunkInstancePool
-  Performance/   PerformanceDirector, thermal providers, AiTickScheduler, QualitySettingsScalable
+  Performance/   PerformanceDirector, MemoryDirector, thermal + memory probes, AiTickScheduler
   Rendering/     MobileShaderController, GpuTierDetector, ShaderVariantSet
   Gameplay/      LevelConstructor, directive sources, NarrativeContextAssembler, Baseline sink
   Composition/   MetaLoopBootstrap + installers — the only assembly that knows concrete types
 Assets/MetaLoop/Integrations/Addressables/   optional; self-enabling when the package is present
 Assets/MetaLoop/Samples/Runtime/             demo focus driver, world clock, diagnostics overlay
-Assets/MetaLoop/Tests/EditMode/              105 tests
+Assets/MetaLoop/Tests/EditMode/              124 tests
 Assets/MetaLoop/Editor/                      one-click sample setup
 ```
 
@@ -62,7 +62,7 @@ What you should see, and why each thing is worth watching:
 | Ground colour (red / ochre / green / blue) | Which GPU tier was detected, and that material variants swapped |
 | Chunks appearing and retiring as the focus moves | Streaming, budgeted activation, pooling |
 | Capsule NPCs orbiting | The AI scheduler is ticking agents, and injection reached spawned objects |
-| **F1** overlay | Tier, thermal severity + headroom, resident/pending chunks, AI buckets, live dialogue context |
+| **F1** overlay | Tier, thermal severity + headroom, memory stage + pressure, resident/pending chunks, AI buckets, live dialogue context |
 | Console `Dialogue context ->` lines | The procedural→narrative path, firing on chunk-boundary crossings |
 
 The sample folder is self-contained and safe to delete. Re-running the command recreates it.
