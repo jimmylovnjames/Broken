@@ -268,7 +268,8 @@ without a device:
 | `DeterministicLevelDirectiveSourceTests` | 14 | Determinism across instances, chunk-bound containment, archetype allow-listing, biome→density coupling, tier gating. |
 | `StringId` / `ChunkCoord` / `DirectiveBufferPool` / `XorShiftRandom` / `ServiceRegistry` | 31 | Hash stability (pinned literal), signed-coordinate packing, floor-vs-truncate, pool bucketing and caps, registry duplicate rejection and reverse-order disposal. |
 
-Two bugs were found and fixed by writing these:
+Four bugs have been found and fixed so far — two by the tests, two by building the sample scene
+that exercises the runtime layer the tests cannot reach:
 
 1. **`AiTickScheduler` ignored the frame rate in the profile it was handed**, reading it back off
    the `PerformanceDirector` instead and silently falling back to a hardcoded 30 when no director
@@ -277,6 +278,16 @@ Two bugs were found and fixed by writing these:
 2. **`PerformanceDirector` read `Time.unscaledDeltaTime` directly**, which made the governor
    untestable despite being explicitly designed to be testable without a device. Its time base is
    now injectable, defaulting to `Time.unscaledDeltaTime`.
+3. **`LevelConstructor` never injected services into spawned archetypes.** §3 and the bootstrap
+   both state that runtime-spawned objects are injected by whoever spawned them — but the level
+   constructor did not. A spawned `AiAgentBehaviour` therefore never reached the tick scheduler and
+   simply stood still, with no error to explain why. Injection is now a shared
+   `ServiceInjection.Inject` used by both the bootstrap and the constructor.
+4. **`PooledArchetypeFactory` reused pooled instances without resetting them.** `ChunkInstancePool`
+   had a reset hook; the archetype factory did not, so a recycled NPC kept the patrol origin it
+   captured in its previous chunk and teleported back to it on its first tick. The reset contract
+   (`IPoolResettable`, moved from `MetaLoop.World` into `Contracts` since both pools now use it) is
+   applied on the way *out* of both pools.
 
 Running them:
 
@@ -289,9 +300,28 @@ no non-existent Unity API, and the pure-logic core behaves as specified — incl
 timescales no manual test would cover.
 
 What it does **not** establish: anything requiring the Unity runtime. `WorldStreamer`,
-`MobileShaderController`, `LevelConstructor` and `MetaLoopBootstrap` all need real GameObjects,
-real async frame scheduling and a real render pipeline, so they are covered by neither the type
-check nor the edit-mode suite. Nor does the headless harness exercise the `InternalsVisibleTo` that
-Unity needs for `ChunkIndexMap` — in the flat harness everything compiles into one assembly.
+`MobileShaderController`, `LevelConstructor`, `PooledArchetypeFactory`, `ServiceInjection` and
+`MetaLoopBootstrap` all need real GameObjects, real async frame scheduling and a real render
+pipeline, so they are covered by neither the type check nor the edit-mode suite — note that bugs 3
+and 4 above both live in exactly that gap, which is the honest measure of how much it hides. Nor
+does the headless harness exercise the `InternalsVisibleTo` that Unity needs for `ChunkIndexMap`;
+in the flat harness everything compiles into one assembly.
+
+**The editor API surface is the weakest link.** `MetaLoopSampleSetup` was type-checked against
+UnityEditor stubs written from memory, so that check proves internal consistency and correct use of
+MetaLoop's own types — not that `AssetDatabase`, `PrefabUtility`, `SerializedObject` and
+`EditorSceneManager` signatures match the real editor. The sample setup command is the one piece of
+this repository that has not been meaningfully verified. Run it first; it fails loudly on a
+field-name mismatch by design.
+
+### 7.2 The sample scene
+
+`MetaLoop → Create Sample Setup` builds a running scene under `Assets/MetaLoopSample/`. Its purpose
+is not demonstration — it is the only way to exercise the runtime layer above, and the fastest route
+to the device measurements in `docs/RISKS.md`. The diagnostics overlay (F1) reports every governed
+quantity, and deliberately rebuilds its text at 4 Hz into a reused `StringBuilder`: an overlay that
+allocates per frame is itself a GC source large enough to invalidate the GC.Alloc reading it exists
+to help you take.
+
 Device behaviour needs a real project, real content and a real phone; see `docs/RISKS.md` for what
 to measure first.

@@ -140,9 +140,7 @@ namespace MetaLoop.Composition
         public void Inject(GameObject target)
         {
             if (target == null || !_initialized) return;
-
-            target.GetComponentsInChildren(true, _sceneSweepBuffer);
-            InjectBuffer();
+            ServiceInjection.Inject(target, _dispatcher.Services);
         }
 
         private void InjectSceneConsumers()

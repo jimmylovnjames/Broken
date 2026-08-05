@@ -8,6 +8,7 @@ using MetaLoop.Contracts.Level;
 using MetaLoop.Contracts.Performance;
 using MetaLoop.Contracts.Rendering;
 using MetaLoop.Contracts.World;
+using MetaLoop.Core;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
@@ -57,6 +58,7 @@ namespace MetaLoop.Gameplay.Level
         private readonly Stack<ChunkPopulation> _populationPool = new Stack<ChunkPopulation>(32);
         private readonly Stopwatch _workTimer = new Stopwatch();
 
+        private IServiceResolver _services;
         private IWorldManifest _manifest;
         private IArchetypeFactory _factory;
         private IEventBus _events;
@@ -91,6 +93,7 @@ namespace MetaLoop.Gameplay.Level
         {
             if (services == null) throw new ArgumentNullException(nameof(services));
 
+            _services = services;
             _manifest = services.Resolve<IWorldManifest>();
             _factory = services.Resolve<IArchetypeFactory>();
             _events = services.Resolve<IEventBus>();
@@ -254,6 +257,11 @@ namespace MetaLoop.Gameplay.Level
 
                     _shaders?.ApplyToHierarchy(instance.transform);
 
+                    // Spawned objects have no global to reach into, so the spawner injects. Without
+                    // this an AiAgentBehaviour on a spawned NPC never reaches the tick scheduler and
+                    // simply stands still, with no error to explain why.
+                    ServiceInjection.Inject(instance, _services);
+
                     population.ArchetypeIds.Add(directive.ArchetypeId);
                     population.Instances.Add(instance);
                 }
@@ -348,6 +356,7 @@ namespace MetaLoop.Gameplay.Level
                 (_sources[i] as IDisposable)?.Dispose();
             }
 
+            _services = null;
             _manifest = null;
             _factory = null;
             _events = null;

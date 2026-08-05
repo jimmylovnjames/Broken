@@ -109,6 +109,11 @@ namespace MetaLoop.Gameplay.Level
             else
             {
                 instance.transform.SetParent(parent, false);
+
+                // Only a recycled instance needs resetting; a fresh one is already in its prefab
+                // state. Without this a reused NPC keeps the patrol origin it captured in the chunk
+                // it was last alive in, and teleports back to it on its first tick.
+                ResetHierarchy(instance);
             }
 
             Transform t = instance.transform;
@@ -167,5 +172,18 @@ namespace MetaLoop.Gameplay.Level
             TrimPools();
             _pools.Clear();
         }
+
+        private static void ResetHierarchy(GameObject instance)
+        {
+            // Shared buffer: this runs on the streaming path, once per recycled spawn.
+            instance.GetComponentsInChildren(true, ResettableBuffer);
+            for (int i = 0; i < ResettableBuffer.Count; i++)
+            {
+                ResettableBuffer[i].ResetForReuse();
+            }
+            ResettableBuffer.Clear();
+        }
+
+        private static readonly List<IPoolResettable> ResettableBuffer = new List<IPoolResettable>(16);
     }
 }

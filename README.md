@@ -40,19 +40,35 @@ Assets/MetaLoop/Runtime/
 
 ## Setup
 
-1. Copy `Assets/MetaLoop/` into your project. Six assembly definitions compile as-is.
-2. Create the assets (`Assets → Create → MetaLoop → …`):
-   - `Performance/Profile Table` — right-click → **Reset To Android Defaults**
-   - `Rendering/Shader Variant Set`
-   - `World/Baked World Manifest` and `World/Prefab Chunk Payload Provider`
-   - `Level/Biome Archetype Table` and `Level/Archetype Catalog`
-   - the four `Installers/*` assets, each pointing at the above
-3. Add an empty GameObject with `MetaLoopBootstrap`. Assign the installers and the streaming focus
-   (usually the player root).
-4. Press play.
+Copy `Assets/MetaLoop/` into your project, then:
 
-Chunk prefabs: save the root **active** with its top-level children **inactive** — that is what lets
-the streamer spread activation across frames.
+**MetaLoop → Create Sample Setup**
+
+That builds everything — materials, placeholder prefabs, all nine ScriptableObjects wired to each
+other, five installers, and a scene — under `Assets/MetaLoopSample/`. Press Play.
+
+What you should see, and why each thing is worth watching:
+
+| Observation | What it proves |
+|---|---|
+| Ground colour (red / ochre / green / blue) | Which GPU tier was detected, and that material variants swapped |
+| Chunks appearing and retiring as the focus moves | Streaming, budgeted activation, pooling |
+| Capsule NPCs orbiting | The AI scheduler is ticking agents, and injection reached spawned objects |
+| **F1** overlay | Tier, thermal severity + headroom, resident/pending chunks, AI buckets, live dialogue context |
+| Console `Dialogue context ->` lines | The procedural→narrative path, firing on chunk-boundary crossings |
+
+The sample folder is self-contained and safe to delete. Re-running the command recreates it.
+
+### Manual setup
+
+If you'd rather wire it yourself, create the assets via `Assets → Create → MetaLoop → …` (profile
+table → right-click → **Reset To Android Defaults**; shader variant set; world manifest; payload
+provider; biome archetype table; archetype catalog; then the installers), add a GameObject with
+`MetaLoopBootstrap`, and assign the installers plus a streaming focus.
+
+**Chunk prefab authoring rule:** save the root **active** with its top-level children **inactive**.
+That is what lets the streamer spread activation across frames instead of paying the whole cost on
+the frame a chunk appears.
 
 ## Enabling UniTask (recommended for shipping)
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MetaLoop.Contracts.Core;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -12,7 +13,7 @@ namespace MetaLoop.World
     /// generation of objects to the GC. On a device that budget lands squarely inside the frame the
     /// player is turning around in. Deactivating and reparenting is a fraction of the cost.
     ///
-    /// Instances are reset by the caller before reuse (see <see cref="IChunkResettable"/>).
+    /// Instances are reset by the caller before reuse (see <see cref="IPoolResettable"/>).
     /// </summary>
     internal sealed class ChunkInstancePool
     {
@@ -118,15 +119,6 @@ namespace MetaLoop.World
             ResettableBuffer.Clear();
         }
 
-        private static readonly List<IChunkResettable> ResettableBuffer = new List<IChunkResettable>(16);
-    }
-
-    /// <summary>
-    /// Implemented by components inside a chunk prefab that carry state across a pool round-trip
-    /// (spawner cooldowns, opened loot flags, triggered-once volumes).
-    /// </summary>
-    public interface IChunkResettable
-    {
-        void ResetForReuse();
+        private static readonly List<IPoolResettable> ResettableBuffer = new List<IPoolResettable>(16);
     }
 }

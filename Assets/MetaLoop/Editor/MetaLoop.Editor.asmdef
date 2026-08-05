@@ -1,0 +1,25 @@
+{
+    "name": "MetaLoop.Editor",
+    "rootNamespace": "MetaLoop.EditorTools",
+    "references": [
+        "MetaLoop.Contracts",
+        "MetaLoop.Core",
+        "MetaLoop.World",
+        "MetaLoop.Performance",
+        "MetaLoop.Rendering",
+        "MetaLoop.Gameplay",
+        "MetaLoop.Composition",
+        "MetaLoop.Samples"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
