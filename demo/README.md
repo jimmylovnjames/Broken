@@ -10,24 +10,17 @@ A browser-playable demo of the MetaLoop open-world scaffold. No Unity or app ins
 - **Narrative context** — crossing chunk boundaries updates biome/faction/tone (logged to console; toast on screen)
 - **Diagnostics overlay** — tap **ℹ** for the same quantities the Unity `MetaLoopDiagnosticsOverlay` reports
 
-## Play on your phone
+## Play on your phone (no computer)
 
-### Option A — Local network (fastest for development)
+Open this link in **Safari** or **Chrome** on your phone:
 
-```bash
-cd demo
-npx --yes serve -l 4173
-```
+**https://raw.githack.com/jimmylovnjames/Broken/cursor/mobile-web-demo-0eca/demo/index.html**
 
-Find your machine's LAN IP (e.g. `192.168.1.42`), then on your phone open:
+Tap **Tap to Play**. No install, no server, no computer needed.
 
-```
-http://192.168.1.42:4173
-```
+> Do **not** use the `cdn.jsdelivr.net/gh/...` link — jsDelivr serves HTML as plain text on mobile, so you see source code instead of the game.
 
-Phone and computer must be on the same Wi‑Fi.
-
-### Option B — GitHub Pages / any static host
+### Option A — Local network (if you have a computer)
 
 Deploy the `demo/` folder to any static host. The demo uses ES modules and loads Three.js from jsDelivr CDN — no build step.
 

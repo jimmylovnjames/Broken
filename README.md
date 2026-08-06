@@ -69,7 +69,11 @@ The sample folder is self-contained and safe to delete. Re-running the command r
 
 ### Play on your phone (no Unity required)
 
-A browser demo lives in [`demo/`](demo/). From that folder run `npm start`, open the shown URL on your phone (same Wi‑Fi), and use the touch controls. See [`demo/README.md`](demo/README.md).
+A browser demo lives in [`demo/`](demo/). **Phone only?** Open:
+
+**https://raw.githack.com/jimmylovnjames/Broken/cursor/mobile-web-demo-0eca/demo/index.html**
+
+See [`demo/README.md`](demo/README.md) for controls and other options.
 
 ### Manual setup
 
