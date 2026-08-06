@@ -1,0 +1,8 @@
+{
+  "name": "metaloop-mobile-demo",
+  "private": true,
+  "scripts": {
+    "start": "npx --yes serve -l 4173",
+    "preview": "npx --yes serve -l 4173"
+  }
+}

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0a0e14" />
+  <title>MetaLoop — Mobile Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="loading">
+    <div class="loading-inner">
+      <h1>MetaLoop</h1>
+      <p>Loading open-world demo…</p>
+      <div class="spinner"></div>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <button id="diag-toggle" type="button" aria-label="Toggle diagnostics">ℹ</button>
+    <div id="diag-panel" class="hidden"></div>
+    <div id="biome-toast" class="hidden"></div>
+    <div id="tier-badge">TIER High</div>
+  </div>
+
+  <div id="controls" class="hidden">
+    <div id="joystick-zone" aria-label="Move">
+      <div id="joystick-knob"></div>
+    </div>
+    <div id="look-zone" aria-label="Look around"></div>
+    <button id="sprint-btn" type="button" aria-label="Sprint">SPRINT</button>
+  </div>
+
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>MetaLoop</h1>
+      <p class="tagline">Open-world chunk streaming · AI patrol · thermal governance</p>
+      <ul class="tips">
+        <li><strong>Left thumb</strong> — move</li>
+        <li><strong>Right side</strong> — drag to look</li>
+        <li><strong>Sprint</strong> — stress the streamer</li>
+        <li><strong>ℹ</strong> — diagnostics overlay</li>
+      </ul>
+      <button id="play-btn" type="button">Tap to Play</button>
+      <p class="note">Best in landscape · Works in your phone browser</p>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

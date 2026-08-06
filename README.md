@@ -67,6 +67,14 @@ What you should see, and why each thing is worth watching:
 
 The sample folder is self-contained and safe to delete. Re-running the command recreates it.
 
+### Play on your phone (no Unity required)
+
+A browser demo lives in [`demo/`](demo/). **Phone only?** Open:
+
+**https://raw.githack.com/jimmylovnjames/Broken/cursor/mobile-web-demo-0eca/demo/index.html**
+
+See [`demo/README.md`](demo/README.md) for controls and other options.
+
 ### Manual setup
 
 If you'd rather wire it yourself, create the assets via `Assets → Create → MetaLoop → …` (profile
